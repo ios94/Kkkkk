@@ -15,7 +15,7 @@ static BOOL AshteIsAuthController(UIViewController *vc) {
             [title rangeOfString:@"iKurd" options:NSCaseInsensitiveSearch].location != NSNotFound);
 }
 
-static UIWindow *AshteActiveKeyWindow(void) {
+static UIWindow *AshteKeyWindow(void) {
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
         if (scene.activationState == UISceneActivationStateForegroundActive &&
             [scene isKindOfClass:[UIWindowScene class]]) {
@@ -29,33 +29,11 @@ static UIWindow *AshteActiveKeyWindow(void) {
     return nil;
 }
 
-static void AshteTryOpenMenu(void) {
+static void AshteDismissAuthIfNeeded(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *keyWindow = AshteActiveKeyWindow();
-        UIViewController *root = keyWindow.rootViewController;
-        if (!root) return;
-
+        UIViewController *root = AshteKeyWindow().rootViewController;
         if (root.presentedViewController && AshteIsAuthController(root.presentedViewController)) {
             [root dismissViewControllerAnimated:NO completion:nil];
-        }
-
-        NSArray<NSString *> *candidates = @[
-            @"AshteWelcomeViewController",
-            @"MenuViewController",
-            @"ModMenuViewController"
-        ];
-
-        for (NSString *name in candidates) {
-            Class cls = NSClassFromString(name);
-            if (cls && [cls isSubclassOfClass:[UIViewController class]] &&
-                ![root isKindOfClass:cls] &&
-                ![root.presentedViewController isKindOfClass:cls]) {
-                UIViewController *menuVC = [[cls alloc] init];
-                if (menuVC) {
-                    [root presentViewController:menuVC animated:YES completion:nil];
-                    break;
-                }
-            }
         }
     });
 }
@@ -72,7 +50,7 @@ static void AshteHookPresent(void) {
                                                 BOOL flag,
                                                 void (^completion)(void)) {
         if (AshteIsAuthController(vcToPresent)) {
-            AshteTryOpenMenu();
+            AshteDismissAuthIfNeeded();
             if (completion) completion();
             return;
         }
@@ -112,6 +90,6 @@ static void AshteBypassInit(void) {
                                                       object:nil
                                                        queue:[NSOperationQueue mainQueue]
                                                   usingBlock:^(NSNotification * _Nonnull note) {
-        AshteTryOpenMenu();
+        AshteDismissAuthIfNeeded();
     }];
 }
