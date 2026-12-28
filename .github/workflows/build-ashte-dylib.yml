@@ -1,10 +1,10 @@
-name: Build AshteAuthBridge Dylib
+name: Build AshteMenuBypass Dylib
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - "AshteAuthBridge.m"
+      - "AshteMenuBypass.m"
       - ".github/workflows/build-ashte-dylib.yml"
 
 jobs:
@@ -23,16 +23,15 @@ jobs:
             -dynamiclib \
             -framework Foundation \
             -framework UIKit \
-            -framework WebKit \
             -fobjc-arc \
-            AshteAuthBridge.m \
-            -o AshteAuthBridge.dylib
+            AshteMenuBypass.m \
+            -o AshteMenuBypass.dylib
 
       - name: Verify Mach-O architecture
-        run: file AshteAuthBridge.dylib
+        run: file AshteMenuBypass.dylib
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AshteAuthBridge-dylib
-          path: AshteAuthBridge.dylib
+          name: AshteMenuBypass-dylib
+          path: AshteMenuBypass.dylib
