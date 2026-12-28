@@ -15,75 +15,13 @@
 @implementation JulbStoredSession
 @end
 
-// MARK: - Direct Menu ViewController (No Login Required)
-
-@interface JulbMenuViewController : UIViewController
-@end
-
-@implementation JulbMenuViewController
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.title = @"AshteMobile • Julb";
-    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
-
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
-        initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                               target:self
-                               action:@selector(closeMenu)];
-
-    UIStackView *stack = [[UIStackView alloc] init];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 14;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-
-    UILabel *titleLabel = [[UILabel alloc] init];
-    titleLabel.text = @"مێنیوی Julb چالاک کرا";
-    titleLabel.font = [UIFont boldSystemFontOfSize:22];
-    titleLabel.textAlignment = NSTextAlignmentCenter;
-
-    UILabel *subLabel = [[UILabel alloc] init];
-    subLabel.text = @"داوای چوونە ژوورەوە و پشکنینی واژوو لابراوە و دایەلۆگەکە بە شێوەی ڕاستەوخۆ کرایەوە.";
-    subLabel.font = [UIFont systemFontOfSize:14];
-    subLabel.textColor = [UIColor secondaryLabelColor];
-    subLabel.textAlignment = NSTextAlignmentCenter;
-    subLabel.numberOfLines = 0;
-
-    UIButton *webBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    [webBtn setTitle:@"کردنەوەی AuthWebViewController" forState:UIControlStateNormal];
-    webBtn.backgroundColor = [UIColor systemBlueColor];
-    [webBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    webBtn.layer.cornerRadius = 12;
-    webBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [webBtn.heightAnchor constraintEqualToConstant:46].active = YES;
-    [webBtn addTarget:self action:@selector(openAuthWebView) forControlEvents:UIControlEventTouchUpInside];
-
-    [stack addArrangedSubview:titleLabel];
-    [stack addArrangedSubview:subLabel];
-    [stack addArrangedSubview:webBtn];
-
-    [self.view addSubview:stack];
-    [NSLayoutConstraint activateConstraints:@[
-        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [stack.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
-        [stack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24]
-    ]];
-}
-
-- (void)closeMenu {
-    [self dismissViewControllerAnimated:YES completion:nil];
-}
-
-- (void)openAuthWebView;
-
-@end
-
 // MARK: - AuthWebViewController (Objective-C)
 
 @interface JulbAuthWebViewController : UIViewController <WKNavigationDelegate>
 @property (nonatomic, strong) NSURL *targetURL;
 @property (nonatomic, copy) void (^completionHandler)(NSURL * _Nullable);
 @property (nonatomic, strong) WKWebView *webView;
+- (instancetype)initWithURL:(NSURL *)url completion:(void (^)(NSURL * _Nullable))completion;
 @end
 
 @implementation JulbAuthWebViewController
@@ -139,7 +77,65 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 
 @end
 
-@implementation JulbMenuViewController (AuthAction)
+// MARK: - Direct Menu ViewController (No Login Required)
+
+@interface JulbMenuViewController : UIViewController
+- (void)openAuthWebView;
+@end
+
+@implementation JulbMenuViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"AshteMobile • Julb";
+    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+        initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                               target:self
+                               action:@selector(closeMenu)];
+
+    UIStackView *stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 14;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *titleLabel = [[UILabel alloc] init];
+    titleLabel.text = @"مێنیوی Julb چالاک کرا";
+    titleLabel.font = [UIFont boldSystemFontOfSize:22];
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+
+    UILabel *subLabel = [[UILabel alloc] init];
+    subLabel.text = @"داوای چوونە ژوورەوە و پشکنینی واژوو لابراوە و دایەلۆگەکە بە شێوەی ڕاستەوخۆ کرایەوە.";
+    subLabel.font = [UIFont systemFontOfSize:14];
+    subLabel.textColor = [UIColor secondaryLabelColor];
+    subLabel.textAlignment = NSTextAlignmentCenter;
+    subLabel.numberOfLines = 0;
+
+    UIButton *webBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [webBtn setTitle:@"کردنەوەی AuthWebViewController" forState:UIControlStateNormal];
+    webBtn.backgroundColor = [UIColor systemBlueColor];
+    [webBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    webBtn.layer.cornerRadius = 12;
+    webBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [webBtn.heightAnchor constraintEqualToConstant:46].active = YES;
+    [webBtn addTarget:self action:@selector(openAuthWebView) forControlEvents:UIControlEventTouchUpInside];
+
+    [stack addArrangedSubview:titleLabel];
+    [stack addArrangedSubview:subLabel];
+    [stack addArrangedSubview:webBtn];
+
+    [self.view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [stack.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
+        [stack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24]
+    ]];
+}
+
+- (void)closeMenu {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
 
 - (void)openAuthWebView {
     NSURL *url = [NSURL URLWithString:@"https://ashtemobile.site/"];
