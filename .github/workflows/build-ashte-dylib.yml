@@ -1,50 +1,31 @@
-name: Build AshteMenuBypass Dylib
+name: Build Ashte Dylib
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: macos-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Detect source file
-        id: src
+      - name: Build dylib
         run: |
-          if [ -f "AshteMenuBypass.m" ]; then
-            echo "file=AshteMenuBypass.m" >> "$GITHUB_OUTPUT"
-            echo "out=AshteMenuBypass.dylib" >> "$GITHUB_OUTPUT"
-          elif [ -f "AshteAuthBridge.m" ]; then
-            echo "file=AshteAuthBridge.m" >> "$GITHUB_OUTPUT"
-            echo "out=AshteAuthBridge.dylib" >> "$GITHUB_OUTPUT"
-          else
-            echo "No .m source file found"
-            exit 1
-          fi
-
-      - name: Compile arm64 dylib
-        run: |
-          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           xcrun --sdk iphoneos clang -arch arm64 \
-            -isysroot "$SDK_PATH" \
+            -isysroot "$SDK" \
             -miphoneos-version-min=15.0 \
             -dynamiclib \
             -framework Foundation \
             -framework UIKit \
-            -framework WebKit \
             -fobjc-arc \
-            "${{ steps.src.outputs.file }}" \
-            -o "${{ steps.src.outputs.out }}"
+            AshteMenuBypass.m \
+            -o AshteMenuBypass.dylib
 
-      - name: Verify binary
-        run: file "${{ steps.src.outputs.out }}"
-
-      - name: Upload dylib
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: Ashte-Dylib
-          path: "*.dylib"
+          name: AshteMenuBypass
+          path: AshteMenuBypass.dylib
