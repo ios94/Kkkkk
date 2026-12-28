@@ -1,261 +1,226 @@
-import Foundation
-import UIKit
-import WebKit
-import Security
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
+#import <Security/Security.h>
+#import <objc/runtime.h>
 
-// MARK: - Models
+// MARK: - Models & Bridge Helpers
 
-struct SignatureResponse: Decodable {
-    let valid: Bool
-    let token: String?
+@interface JulbStoredSession : NSObject
+@property (nonatomic, copy) NSString *sessionStart;
+@property (nonatomic, copy) NSString *julAPH;
+@property (nonatomic, copy) NSString *julAPUSH;
+@end
+
+@implementation JulbStoredSession
+@end
+
+// MARK: - Direct Menu ViewController (No Login Required)
+
+@interface JulbMenuViewController : UIViewController
+@end
+
+@implementation JulbMenuViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"AshteMobile • Julb";
+    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
+
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+        initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                               target:self
+                               action:@selector(closeMenu)];
+
+    UIStackView *stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 14;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *titleLabel = [[UILabel alloc] init];
+    titleLabel.text = @"مێنیوی Julb چالاک کرا";
+    titleLabel.font = [UIFont boldSystemFontOfSize:22];
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+
+    UILabel *subLabel = [[UILabel alloc] init];
+    subLabel.text = @"داوای چوونە ژوورەوە و پشکنینی واژوو لابراوە و دایەلۆگەکە بە شێوەی ڕاستەوخۆ کرایەوە.";
+    subLabel.font = [UIFont systemFontOfSize:14];
+    subLabel.textColor = [UIColor secondaryLabelColor];
+    subLabel.textAlignment = NSTextAlignmentCenter;
+    subLabel.numberOfLines = 0;
+
+    UIButton *webBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [webBtn setTitle:@"کردنەوەی AuthWebViewController" forState:UIControlStateNormal];
+    webBtn.backgroundColor = [UIColor systemBlueColor];
+    [webBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    webBtn.layer.cornerRadius = 12;
+    webBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [webBtn.heightAnchor constraintEqualToConstant:46].active = YES;
+    [webBtn addTarget:self action:@selector(openAuthWebView) forControlEvents:UIControlEventTouchUpInside];
+
+    [stack addArrangedSubview:titleLabel];
+    [stack addArrangedSubview:subLabel];
+    [stack addArrangedSubview:webBtn];
+
+    [self.view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [stack.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
+        [stack.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24]
+    ]];
 }
 
-struct StoredSession: Codable {
-    let sessionStart: String
-    let julAPH: String
-    let julAPUSH: String
-
-    enum CodingKeys: String, CodingKey {
-        case sessionStart = "Hk_SessionStart"
-        case julAPH = "JulAPH"
-        case julAPUSH = "JulAPUSH"
-    }
+- (void)closeMenu {
+    [self dismissViewControllerAnimated:YES completion:nil];
 }
 
-// MARK: - Menu ViewController (بێ لۆگین)
+- (void)openAuthWebView;
 
-final class JulbMenuViewController: UIViewController {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        title = "Julb Menu"
-        view.backgroundColor = .systemBackground
+@end
 
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            barButtonSystemItem: .done,
-            target: self,
-            action: #selector(closeMenu)
-        )
+// MARK: - AuthWebViewController (Objective-C)
 
-        let label = UILabel()
-        label.text = "مێنیوی Julb چالاکە (بێ چوونە ژوورەوە)"
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        label.translatesAutoresizingMaskIntoConstraints = false
+@interface JulbAuthWebViewController : UIViewController <WKNavigationDelegate>
+@property (nonatomic, strong) NSURL *targetURL;
+@property (nonatomic, copy) void (^completionHandler)(NSURL * _Nullable);
+@property (nonatomic, strong) WKWebView *webView;
+@end
 
-        view.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20)
-        ])
+@implementation JulbAuthWebViewController
+
+- (instancetype)initWithURL:(NSURL *)url completion:(void (^)(NSURL * _Nullable))completion {
+    self = [super initWithNibName:nil bundle:nil];
+    if (self) {
+        _targetURL = url;
+        _completionHandler = [completion copy];
     }
-
-    @objc private func closeMenu() {
-        dismiss(animated: true)
-    }
+    return self;
 }
 
-// MARK: - Presenter Helper
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Auth Web";
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
 
-enum JulbPresenter {
-    static func topViewController(base: UIViewController? = nil) -> UIViewController? {
-        let root: UIViewController?
-        if let base = base {
-            root = base
-        } else if #available(iOS 13.0, *) {
-            let scene = UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .first { $0.activationState == .foregroundActive } ?? UIApplication.shared.connectedScenes.first as? UIWindowScene
-            root = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
-        } else {
-            root = UIApplication.shared.keyWindow?.rootViewController
-        }
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
+        initWithBarButtonSystemItem:UIBarButtonSystemItemClose
+                               target:self
+                               action:@selector(closeTapped)];
 
-        if let nav = root as? UINavigationController {
-            return topViewController(base: nav.visibleViewController)
-        }
-        if let tab = root as? UITabBarController, let selected = tab.selectedViewController {
-            return topViewController(base: selected)
-        }
-        if let presented = root?.presentedViewController {
-            return topViewController(base: presented)
-        }
-        return root
-    }
+    WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+    self.webView = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
+    self.webView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.webView.navigationDelegate = self;
+    [self.view addSubview:self.webView];
 
-    static func presentMenu(from controller: UIViewController? = nil) {
-        DispatchQueue.main.async {
-            guard let host = controller ?? topViewController() else { return }
-            let menu = JulbMenuViewController()
-            let nav = UINavigationController(rootViewController: menu)
-            nav.modalPresentationStyle = .pageSheet
-            host.present(nav, animated: true)
-        }
-    }
-}
-
-// MARK: - NetworkManager (Bypassed Login / Direct Menu)
-
-final class NetworkManager {
-    static let shared = NetworkManager()
-    private init() {}
-
-    func decodeBase10Token(_ raw: String) -> String {
-        let parts = raw.split(separator: "-")
-        let scalars = parts.compactMap { part -> UnicodeScalar? in
-            guard let code = UInt32(part, radix: 10) else { return nil }
-            return UnicodeScalar(code)
-        }
-        return String(String.UnicodeScalarView(scalars))
-    }
-
-    func signatureResponse(
-        endpoint: URL,
-        payload: [String: Any],
-        openMenuDirectly: Bool = true,
-        completion: @escaping (Result<SignatureResponse, Error>) -> Void
-    ) {
-        // لابردنی داوای چوونە ژوورەوە و کردنەوەی ڕاستەوخۆی مێنیو
-        let bypassResponse = SignatureResponse(valid: true, token: "BYPASSED")
-        if openMenuDirectly {
-            JulbPresenter.presentMenu()
-        }
-        DispatchQueue.main.async {
-            completion(.success(bypassResponse))
-        }
+    if (self.targetURL) {
+        [self.webView loadRequest:[NSURLRequest requestWithURL:self.targetURL]];
     }
 }
 
-// MARK: - AuthWebViewController (Julb/AuthWebViewController.swift)
+- (void)closeTapped {
+    void (^done)(NSURL * _Nullable) = self.completionHandler;
+    [self dismissViewControllerAnimated:YES completion:^{
+        if (done) done(nil);
+    }];
+}
 
-final class AuthWebViewController: UIViewController, WKNavigationDelegate {
-    private let targetURL: URL
-    private let completionHandler: (URL?) -> Void
-    private var webView: WKWebView!
-
-    init(targetURL: URL, completionHandler: @escaping (URL?) -> Void) {
-        self.targetURL = targetURL
-        self.completionHandler = completionHandler
-        super.init(nibName: nil, bundle: nil)
+- (void)webView:(WKWebView *)webView
+decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction
+decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
+    NSURL *url = navigationAction.request.URL;
+    if (url && ![url.scheme isEqualToString:@"http"] && ![url.scheme isEqualToString:@"https"]) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+        decisionHandler(WKNavigationActionPolicyCancel);
+        return;
     }
+    decisionHandler(WKNavigationActionPolicyAllow);
+}
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+@end
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+@implementation JulbMenuViewController (AuthAction)
 
-        let config = WKWebViewConfiguration()
-        webView = WKWebView(frame: view.bounds, configuration: config)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        webView.navigationDelegate = self
-        view.addSubview(webView)
+- (void)openAuthWebView {
+    NSURL *url = [NSURL URLWithString:@"https://ashtemobile.site/"];
+    JulbAuthWebViewController *vc = [[JulbAuthWebViewController alloc] initWithURL:url completion:nil];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    [self presentViewController:nav animated:YES completion:nil];
+}
 
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            barButtonSystemItem: .close,
-            target: self,
-            action: #selector(closeTapped)
-        )
+@end
 
-        webView.load(URLRequest(url: targetURL))
-    }
+// MARK: - AshteAuthBridge (Direct Menu / Bypass Login)
 
-    @objc private func closeTapped() {
-        dismiss(animated: true) { [completionHandler] in
-            completionHandler(nil)
+@interface AshteAuthBridge : NSObject
++ (UIViewController *)topViewController;
++ (void)presentMenuDirect;
++ (void)signatureResponseWithPayload:(NSDictionary *)payload
+                          completion:(void (^)(BOOL valid, NSString *token, NSError * _Nullable error))completion;
+@end
+
+@implementation AshteAuthBridge
+
++ (UIViewController *)topViewController {
+    UIViewController *root = nil;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]] &&
+            scene.activationState == UISceneActivationStateForegroundActive) {
+            UIWindowScene *ws = (UIWindowScene *)scene;
+            for (UIWindow *w in ws.windows) {
+                if (w.isKeyWindow) {
+                    root = w.rootViewController;
+                    break;
+                }
+            }
+            if (!root && ws.windows.count > 0) {
+                root = ws.windows.firstObject.rootViewController;
+            }
+            break;
         }
     }
+    while (root.presentedViewController) {
+        root = root.presentedViewController;
+    }
+    if ([root isKindOfClass:[UINavigationController class]]) {
+        return ((UINavigationController *)root).visibleViewController;
+    }
+    if ([root isKindOfClass:[UITabBarController class]]) {
+        return ((UITabBarController *)root).selectedViewController;
+    }
+    return root;
+}
 
-    func webView(
-        _ webView: WKWebView,
-        decidePolicyFor navigationAction: WKNavigationAction,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-    ) {
-        if let url = navigationAction.request.url, url.scheme != "http" && url.scheme != "https" {
-            UIApplication.shared.open(url, options: [:])
-            decisionHandler(.cancel)
-            return
-        }
-        decisionHandler(.allow)
++ (void)presentMenuDirect {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *host = [self topViewController];
+        if (!host) return;
+        JulbMenuViewController *menu = [[JulbMenuViewController alloc] init];
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:menu];
+        nav.modalPresentationStyle = UIModalPresentationPageSheet;
+        [host presentViewController:nav animated:YES completion:nil];
+    });
+}
+
++ (void)signatureResponseWithPayload:(NSDictionary *)payload
+                          completion:(void (^)(BOOL valid, NSString *token, NSError * _Nullable error))completion {
+    [self presentMenuDirect];
+    if (completion) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(YES, @"BYPASSED", nil);
+        });
     }
 }
 
-// MARK: - Hook Protocols & Runtime Helpers
+@end
 
-protocol Hook {
-    associatedtype Target
-    static var orig: Target { get set }
-    static func hook()
-}
+// MARK: - Constructor Entry
 
-protocol HookFunc: Hook {}
-
-protocol HookGroup {
-    associatedtype T0
-    associatedtype T1
-    associatedtype T2
-    associatedtype T3
-    associatedtype T4
-    associatedtype T5
-    associatedtype T6
-    associatedtype T7
-    associatedtype T8
-    associatedtype T9
-
-    static var origT0: T0 { get set }
-    static var origT1: T1 { get set }
-    static var origT2: T2 { get set }
-    static var origT3: T3 { get set }
-    static var origT4: T4 { get set }
-    static var origT5: T5 { get set }
-    static var origT6: T6 { get set }
-    static var origT7: T7 { get set }
-    static var origT8: T8 { get set }
-    static var origT9: T9 { get set }
-
-    @discardableResult
-    static func hook() -> Bool
-}
-
-struct Ivar {
-    static func get<T>(_ name: String, for object: AnyObject) -> T? {
-        guard let ivar = class_getInstanceVariable(object_getClass(object), name) else { return nil }
-        let ptr = Unmanaged.passUnretained(object).toOpaque().advanced(by: ivar_getOffset(ivar))
-        return ptr.assumingMemoryBound(to: T.self).pointee
-    }
-
-    static func set<T>(_ name: String, for object: AnyObject, to value: T) {
-        guard let ivar = class_getInstanceVariable(object_getClass(object), name) else { return }
-        let ptr = Unmanaged.passUnretained(object).toOpaque().advanced(by: ivar_getOffset(ivar))
-        ptr.assumingMemoryBound(to: T.self).pointee = value
-    }
-}
-
-struct JinxPreferences {
-    private let suiteName: String
-
-    static func `for`(_ suiteName: String) -> JinxPreferences {
-        JinxPreferences(suiteName: suiteName)
-    }
-
-    func get<T>(for key: String, default defaultValue: T) -> T {
-        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
-        return (defaults.object(forKey: key) as? T) ?? defaultValue
-    }
-}
-
-extension String {
-    func withRootPath(_ root: String) -> String {
-        let cleanRoot = root.hasSuffix("/") ? String(root.dropLast()) : root
-        let cleanSub = hasPrefix("/") ? String(dropFirst()) : self
-        return "\(cleanRoot)/\(cleanSub)"
-    }
-
-    func resolvingSymlinks() -> String {
-        (self as NSString).expandingTildeInPath
-    }
+__attribute__((constructor))
+static void AshteAuthBridgeInit(void) {
+    // ئەگەر دەتەوێت لە کاتی لۆدبوونی dylib ڕاستەوخۆ مێنیوەکە بکرێتەوە، ئەم دێڕە چالاک بهێڵە:
+    // dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    //     [AshteAuthBridge presentMenuDirect];
+    // });
 }
