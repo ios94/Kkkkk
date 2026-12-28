@@ -1,0 +1,38 @@
+name: Build AshteAuthBridge Dylib
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "AshteAuthBridge.m"
+      - ".github/workflows/build-ashte-dylib.yml"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile arm64 dylib
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang -arch arm64 \
+            -isysroot "$SDK_PATH" \
+            -miphoneos-version-min=15.0 \
+            -dynamiclib \
+            -framework Foundation \
+            -framework UIKit \
+            -framework WebKit \
+            -fobjc-arc \
+            AshteAuthBridge.m \
+            -o AshteAuthBridge.dylib
+
+      - name: Verify Mach-O architecture
+        run: file AshteAuthBridge.dylib
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshteAuthBridge-dylib
+          path: AshteAuthBridge.dylib
